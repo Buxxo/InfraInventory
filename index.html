@@ -1967,7 +1967,7 @@ rows=rows.filter(x=>fmatch(u,t,x.r));
 rows=applyFilters(sheet,rows);
 if(u.q){const q=u.q.toLowerCase();rows=rows.filter(x=>Object.keys(x.r).some(k=>k!=='Updated'&&String(x.r[k]).toLowerCase().includes(q)))}
 rowsSort(rows,u);
-if(!rows.length)return '<div class="empty">No rows match. Change the filter or add a row.</div>';
+if(!rows.length){if(!d.length)return '<div class="empty"><b>Nothing here yet</b><p class="note" style="margin:4px 0 12px">'+esc(t.title||sheet)+' is empty. Add the first row, or import a table (RVTools, vCenter, Excel, pasted text).</p><div class="tools" style="justify-content:center"><button class="btn p" data-act="add" data-sheet="'+sheet+'">+ Add</button><a class="btn" href="#import">Import data</a></div></div>';return '<div class="empty">No rows match. Change the filter or add a row.</div>'}
 selPrune(sheet);const ss=selSet(sheet),allOn=rows.length>0&&rows.every(x=>ss.has(x.r));
 if(u.view&&u.view!=='table')return listAlt(sheet,rows,u,ss,d.length);
 const allRows=rows;const pgi=pgSlice(sheet,u,rows);rows=pgi.rows;
@@ -4137,16 +4137,16 @@ const isRaw=hRaw&&/^(true|yes|1)$/i.test(String(r[hRaw]).trim()),mw=hSm&&/multi/
 const gk=cl.toLowerCase()+'|'+key;let g=G.get(gk);if(!g){g={cl:cl,key:key,rows:[],nodes:[],flag:false,first:o,rawv:rawv};G.set(gk,g)}
 g.rows.push(r0);const sv=String(o.Server).split('.')[0];if(g.nodes.indexOf(sv)<0)g.nodes.push(sv);if(isRaw||mw||sb)g.flag=true});
 IMP.shwarn=[];{const O=new Map();vj.t.rows.forEach(r0=>{if(impSkip(vj,r0))return;const r=impPrep(vj,r0,false);if(!r)return;const o=impRowVals(vj,r);if(impVmCluster(o.Server))return;const rv=hRl?String(r[hRl]||'').trim().toLowerCase():'',pa=String(o['Disk path']||'').trim().toLowerCase(),k=rv?'n|'+rv:pa?'p|'+pa:'';if(!k)return;let g=O.get(k);if(!g){g={label:rv?'RDM '+rv.slice(-12):(o['Disk path']||o.Disk||'disk'),vms:[]};O.set(k,g)}const v=String(o.Server).split('.')[0];if(g.vms.indexOf(v)<0)g.vms.push(v)});IMP.shwarn=[...O.values()].filter(g=>g.vms.length>=2)}
-const sh=[...G.values()].filter(g=>g.flag||g.nodes.length>=2);if(!sh.length)return;
+IMP.single=[...G.values()].filter(g=>g.flag&&g.nodes.length<2).length;const sh=[...G.values()].filter(g=>g.nodes.length>=2);if(!sh.length)return;
 const A=[],B=[],cls={};sh.forEach(g=>{g.rows.forEach(r=>{r[SHT]=g});const o=g.first,naa=/^naa\./i.test(g.rawv)?g.rawv.toLowerCase():(/^naa\./.test(o['NAA ID']||'')?o['NAA ID']:'');
 const row={Cluster:g.cl,Disk:naa?'RDM '+naa.slice(-8):(o.Disk||'Shared disk'),'Size GB':o['Size GB']!=null?o['Size GB']:'',Type:o.Type&&o.Type!=='VMDK'?o.Type:'VMDK','NAA ID':naa,'Datastore / array':o.Type&&o.Type!=='VMDK'?'':(o['Datastore / array']||'')};
 (naa?A:B).push(row);(cls[g.cl]=cls[g.cl]||[]).push(g)});
 const H=['Cluster','Disk','Size GB','Type','NAA ID','Datastore / array'],mk=(name,rows,key)=>({t:{name:name,headers:H,rows:rows,raw:null},target:'ClusterDisks',map:{Cluster:'Cluster',Disk:'Disk','Size GB':'Size GB',Type:'Type','NAA ID':'NAA ID','Datastore / array':'Datastore / array'},key:key,on:true,sel:{},plan:null,remembered:false,arr:'',derived:true});
 if(A.length)IMP.jobs.push(mk('vDisk shared RDM',A,'@k:Cluster|NAA ID'));if(B.length)IMP.jobs.push(mk('vDisk shared VMDK',B,'@k:Cluster|Disk'));
-IMP.clinfo={n:sh.length,rows:sh.reduce((a,g)=>a+g.rows.length,0),cls:Object.keys(cls).map(c=>({c:c,n:cls[c].length,nodes:[...new Set([].concat(...cls[c].map(g=>g.nodes)))]}))}}
+IMP.clinfo={items:sh.map(g=>({c:g.cl,l:g.rawv?'RDM …'+g.rawv.slice(-10):String(g.first['Disk path']||g.first.Disk||'disk'),nodes:g.nodes})),n:sh.length,rows:sh.reduce((a,g)=>a+g.rows.length,0),cls:Object.keys(cls).map(c=>({c:c,n:cls[c].length,nodes:[...new Set([].concat(...cls[c].map(g=>g.nodes)))]}))}}
 function impClusterPanel(){if(!IMP.clinfo&&IMP.clsplit!==false)return '';const ci=IMP.clinfo,off=IMP.clsplit===false;
 return '<div class="card callout" style="margin-bottom:12px"><div class="tools" style="justify-content:space-between"><b>Failover cluster disks</b><div class="chips"><button class="chip'+(off?'':' on')+'" data-act="clsplit">Assign shared disks to the cluster</button>'+(off?'':'<button class="chip'+(IMP.keepNode?' on':'')+'" data-act="clkeep">Also keep a row per node</button>')+'</div></div>'
-+(off?'<p class="note" style="margin:6px 0 0">Off: every disk goes to its own server, shared disks appear on each node.</p>':'<p class="note" style="margin:6px 0 0"><b>'+ci.n+'</b> shared disk'+(ci.n===1?'':'s')+' ('+ci.rows+' VM disk rows) go to Cluster drives once, matched by cluster + NAA ID or disk file. '+(IMP.keepNode?'Each node also keeps a Server disks row marked “Cluster shared”.':'They are left out of Server disks.')+'</p><ul class="note" style="margin:6px 0 0;padding-left:18px">'+ci.cls.map(x=>'<li><b>'+esc(x.c)+'</b>: '+x.n+' disk'+(x.n===1?'':'s')+' on '+esc(x.nodes.join(', '))+'</li>').join('')+'</ul>')+'</div>'}
++(off?'<p class="note" style="margin:6px 0 0">Off: every disk goes to its own server, shared disks appear on each node.</p>':'<p class="note" style="margin:6px 0 0"><b>'+ci.n+'</b> shared disk'+(ci.n===1?'':'s')+' ('+ci.rows+' VM disk rows) go to Cluster drives once, matched by cluster + NAA ID or disk file. '+(IMP.keepNode?'Each node also keeps a Server disks row marked “Cluster shared”.':'They are left out of Server disks.')+'</p><ul class="note" style="margin:6px 0 0;padding-left:18px">'+ci.cls.map(x=>'<li><b>'+esc(x.c)+'</b>: '+x.n+' disk'+(x.n===1?'':'s')+' on '+esc(x.nodes.join(', '))+'</li>').join('')+'</ul><details style="margin-top:6px"><summary class="note">Show the shared disks</summary><ul class="note mono" style="margin:6px 0 0;padding-left:18px">'+ci.items.map(x=>'<li>'+esc(x.c)+' · '+esc(x.l)+' · '+x.nodes.map(esc).join(', ')+'</li>').join('')+'</ul></details>'+(IMP.single?'<p class="note" style="margin:6px 0 0">'+IMP.single+' RDM / bus-sharing disk'+(IMP.single===1?'':'s')+' exist on only one node in this file and stay on that server.</p>':''))+'</div>'}
 /* file loading */
 async function impLoadFiles(files){IMP.err='';IMP.sheets=[];IMP.files=[...files].map(f=>f.name);
 for(const f of files){try{if(/\.(xlsx|xlsm|xls)$/i.test(f.name)){if(typeof XLSX==='undefined'){IMP.err='The Excel reader (vendor/xlsx.full.min.js) is not loaded. Save the sheet as CSV or paste the table.';continue}
@@ -7306,6 +7306,52 @@ if(typeof DEMO!=='undefined'&&DEMO){vuA().concat(vuF(),vuX()).forEach(r=>{if(!r.
 
 /* ---------- update 36: safer RVTools disk import ---------- */
 {const o=impClusterPanel;impClusterPanel=function(){let w='';try{const a=IMP.shwarn||[];if(a.length)w='<div class="card callout" style="margin-bottom:12px;border-left:3px solid var(--warn-c)"><b>'+a.length+' disk'+(a.length===1?'':'s')+' shared by several VMs that are not in a failover cluster</b><p class="note" style="margin:6px 0">They would be written to every VM separately. Put the VMs into their cluster first (ServersMI column Failover cluster, or Failover clusters › Nodes), then load the file again so each shared disk is stored once in Cluster drives.</p><ul style="margin:0;padding-left:18px">'+a.slice(0,6).map(g=>'<li class="mono">'+esc(g.label)+' · '+g.vms.map(esc).join(', ')+'</li>').join('')+(a.length>6?'<li>and '+(a.length-6)+' more</li>':'')+'</ul></div>'}catch(e){}return w+o()}}
+
+/* ---------- update 37: polish (page titles, skip link, print, empty states) ---------- */
+{const st=document.createElement('style');st.textContent='.skiplink{position:fixed;left:12px;top:-60px;z-index:10000;padding:8px 14px;border-radius:8px;background:var(--ink,#111);color:var(--bg,#fff);border:0;font:inherit;transition:top .15s}.skiplink:focus{top:12px}.main:focus{outline:none}.empty b{display:block;font-size:15px;margin-bottom:2px}.empty .tools{gap:8px;flex-wrap:wrap}'
++'@media print{html:root,html[data-theme],html[data-theme] body,body{background:#fff!important;color-scheme:light!important}html *{color:#000!important;background-color:transparent!important;box-shadow:none!important;text-shadow:none!important}th{font-weight:700;border-bottom:2px solid #000!important}.side,.calside,.skiplink,.pending,#toast,.gtabs,.tools,.menu,button,input,select,.chips,.fbar,.pager{display:none!important}.main{padding:0!important;display:block!important}.tw{max-height:none!important;overflow:visible!important}table{font-size:10px}thead{display:table-header-group}tr,.kpi{break-inside:avoid}.card,.kpi,td,th{border-color:#bbb!important}a{color:inherit!important;text-decoration:none}}';document.head.appendChild(st)}
+try{const b=document.createElement('button');b.className='skiplink';b.type='button';b.textContent='Skip to content';b.addEventListener('click',()=>{const m=document.querySelector('.main');if(m){m.setAttribute('tabindex','-1');m.focus()}});document.body.insertBefore(b,document.body.firstChild)}catch(e){}
+{const o=route;route=function(){const r=o.apply(this,arguments);try{const h=document.querySelector('.main h1');document.title=(h&&h.textContent.trim()?h.textContent.trim()+' · ':'')+'Infra Inventory'}catch(e){}return r}}
+
+/* ---------- update 39: Scripts tab in Stuff (Knowledge base articles of type "Script") ---------- */
+(function(){
+const SCS={sel:null,q:'',cat:'All'};
+/* the "Script" type is always selectable, even if the KBTypes sheet of an older workbook lacks it */
+const _skt=syncKBTypes;syncKBTypes=function(){_skt();if(KB_TYPES.indexOf('Script')<0){KB_TYPES.push('Script');const col=SCHEMA.KB.cols.find(c=>c.k==='Type');if(col&&col.o&&col.o.indexOf('Script')<0)col.o.push('Script')}};
+const scAll=()=>DB.KB.filter(r=>r.Type==='Script');
+function scExt(r){const t=(String(r.Tags||'')+' '+String(r.Category||'')).toLowerCase();return /powershell|\bps1\b|\bps\b/.test(t)?'ps1':/\bbash\b|\bsh\b/.test(t)?'sh':/python|\bpy\b/.test(t)?'py':/batch|\bcmd\b|\bbat\b/.test(t)?'bat':/\bsql\b/.test(t)?'sql':/vbs|vbscript/.test(t)?'vbs':'ps1'}
+const scName=r=>(String(r.ID)+'-'+String(r.Title||'script').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,50)).replace(/-+$/,'')+'.'+scExt(r);
+function scRows(){const q=SCS.q.trim().toLowerCase();return scAll().filter(r=>(SCS.cat==='All'||r.Category===SCS.cat)&&(!q||[r.ID,r.Title,r.Tags,r.Summary,r.Content,r.Category].join(' ').toLowerCase().indexOf(q)>=0)).sort((a,b)=>String(a.Category).localeCompare(String(b.Category))||String(a.Title).localeCompare(String(b.Title)))}
+function scList(){const rows=scRows();let cat=null;return rows.length?rows.map(r=>{const h=r.Category!==cat?'<div class="note" style="margin:10px 0 4px;text-transform:uppercase;letter-spacing:.05em;font-weight:600">'+esc(r.Category||'Other')+'</div>':'';cat=r.Category;return h+'<button class="btn" style="width:100%;flex-direction:column;align-items:stretch;gap:6px;height:auto;padding:10px 12px;text-align:left;white-space:normal;margin-bottom:6px;'+(r.ID===KS.sel?'border-color:var(--accent);background:var(--accent-soft)':'')+'" data-act="scsel" data-id="'+esc(r.ID)+'"><span><b>'+esc(r.Title)+'</b></span><span style="display:flex;flex-wrap:wrap;gap:6px;align-items:center"><span class="mono note">'+esc(r.ID)+'</span><span class="badge b-info">.'+scExt(r)+'</span><span class="badge '+kbStCls(r.Status)+'">'+esc(r.Status)+'</span></span></button>'}).join(''):'<div class="empty">No script yet. Use “+ New script”, or set an article’s type to Script.</div>'}
+/* Script articles show their content as a code block with Copy and Download (text only, never executed) */
+const _kbd=kbDetail;kbDetail=function(){const r=DB.KB.find(x=>x.ID===KS.sel);if(!r||r.Type!=='Script')return _kbd();const c=r.Content;r.Content='';let h;try{h=_kbd()}finally{r.Content=c}
+const code='<div class="scr"><div class="tools" style="justify-content:space-between;margin:16px 0 6px"><h3 style="font-size:14px;margin:0">Script</h3><span class="tools"><button class="btn s" data-act="scrcopy" data-id="'+esc(r.ID)+'">Copy</button><button class="btn s" data-act="scrdl" data-id="'+esc(r.ID)+'">Download .'+scExt(r)+'</button></span></div>'+(String(c||'').trim()?'<pre class="mono">'+esc(c)+'</pre>':'<div class="note">No script text yet. Use Edit and paste it into Content.</div>')+'</div>';
+const a='<h3 style="font-size:14px;margin:18px 0 6px">Attachments</h3>';return h.indexOf(a)>=0?h.replace(a,code+a):h+code};
+function scriptsView(){
+const all=scAll();if(!SCS.sel||!all.some(r=>r.ID===SCS.sel)){const f=scRows()[0]||all[0];SCS.sel=f?f.ID:null}if(SCS.sel)KS.sel=SCS.sel;
+const cats=[...new Set(all.map(r=>r.Category||'Other'))].sort(),od=all.filter(r=>{const d=daysTo(r['Review due']);return d!==null&&d<0}).length;
+const detail=SCS.sel?kbDetail():'<div class="empty">Select a script, or add a new one.</div>';
+return head('Scripts','Reusable scripts kept as Knowledge base articles (type “Script”): PowerShell, batch, bash. Text only, nothing is run from here. Comments, attachments and reviews work like any article.','<button class="btn p" data-act="scnew">+ New script</button>')
++'<div class="kpis"><div class="kpi"><span>Scripts</span><b>'+all.length+'</b><small>'+all.filter(r=>r.Status==='Approved').length+' approved</small></div><div class="kpi"><span>Review overdue</span><b>'+od+'</b><small class="'+(od?'w':'g')+'">'+(od?'Needs a review':'All reviewed in time')+'</small></div></div>'
++'<div class="row" style="align-items:flex-start"><section class="card" style="flex:1 1 320px;max-width:440px"><input class="inp" id="sc-q" type="search" data-sc="q" placeholder="Search title, tags, code" value="'+esc(SCS.q)+'" aria-label="Search the scripts">'
++(cats.length>1?fpanel([fgrp('Category',['All'].concat(cats).map(o=>({v:o,n:o==='All'?all.length:all.filter(r=>(r.Category||'Other')===o).length,on:SCS.cat===o,act:'scf',k:'cat'})))]):'')
++'<div id="sc-list" style="margin-top:6px">'+scList()+'</div></section><section class="card" style="flex:2 1 520px;min-width:0" id="kb-detail">'+detail+'</section></div>'}
+VIEWDEF.scripts=scriptsView;
+if(!GRP.stuff.some(x=>x[0]==='scripts')){const i=GRP.stuff.findIndex(x=>x[0]==='kb');GRP.stuff.splice(i+1,0,['scripts','Scripts'])}GOF.scripts='stuff';
+
+Object.assign(ACT,{
+scsel(el){SCS.sel=el.dataset.id;KS.sel=el.dataset.id;route()},
+scf(el){SCS[el.dataset.k]=el.dataset.v;route()},
+scnew(){openForm('KB',null,{Type:'Script',Category:'Windows'})},
+scrcopy(el){const r=DB.KB.find(x=>x.ID===el.dataset.id);if(r)clipCopy(String(r.Content||''),'Script copied')},
+scrdl(el){const r=DB.KB.find(x=>x.ID===el.dataset.id);if(!r)return;const e=scExt(r);let t=String(r.Content||'').replace(/\r\n/g,'\n');if(e==='ps1'||e==='bat'||e==='vbs')t=t.replace(/\n/g,'\r\n');dlBlob(scName(r),(e==='ps1'?'﻿':'')+t,'text/plain;charset=utf-8')}
+});
+document.addEventListener('input',e=>{const el=e.target;if(el&&el.dataset&&el.dataset.sc==='q'){SCS.q=el.value;const l=$('sc-list');if(l)l.innerHTML=scList()}});
+/* style */
+try{const st=document.createElement('style');st.textContent='.scr pre{margin:0;padding:10px 12px;background:var(--surface2);border:1px solid var(--line);border-radius:8px;overflow:auto;max-height:440px;font-size:12.5px;line-height:1.5;white-space:pre;tab-size:4;user-select:text}@media print{.scr pre{max-height:none;white-space:pre-wrap}}';document.head.appendChild(st)}catch(e){}
+/* demo example */
+if(typeof DEMO!=='undefined'&&DEMO&&!scAll().length){const n=Math.max(0,...DB.KB.map(x=>parseInt(String(x.ID).replace(/\D/g,''))||0))+1;DB.KB.push({ID:'KB-'+String(n).padStart(4,'0'),Title:'List disks with SCSI address',Type:'Script',Category:'Windows',Status:'Approved',Owner:'Operator 1',Version:'1.0',Tags:'powershell, disks, scsi, cluster',Summary:'Shows size and SCSI address of every disk. Works on Windows Server 2012 R2 (PowerShell 4.0), no modules. Use it to match a Windows disk to the VMDK or RDM in vCenter.',Content:'# Run in an elevated PowerShell\nGet-WmiObject Win32_DiskDrive |\n  Select-Object Index, Model, SCSIPort, SCSIBus, SCSITargetId, SCSILogicalUnit,\n    @{n=\'SizeGB\';e={[math]::Round($_.Size/1GB)}} |\n  Sort-Object Index | Format-Table -AutoSize',Resolution:'',Files:'',['Last reviewed']:ds(-20),['Review due']:ds(160),Created:ds(-20)})}
+})();
 
 SNAP=snap();baseSet();
 route();
